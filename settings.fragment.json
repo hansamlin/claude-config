@@ -23,7 +23,6 @@
     "code-simplifier@claude-plugins-official": true,
     "context-usage@sam-tools": true,
     "document-skills@anthropic-agent-skills": true,
-    "issue-session-title@sam-tools": true,
     "language-reminder@sam-tools": true,
     "modern-web-guidance@claude-plugins-official": true,
     "modern-web-guidance@googlechrome": true,
@@ -35,9 +34,9 @@
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "0",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "20",
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2",
+    "CLAUDE_CODE_SILENT_TURN_REMINDER": "使用者一段時間沒收到你的訊息了，用繁體中文簡短說明你正在做什麼然後繼續。",
     "ENABLE_LSP_TOOL": "1",
-    "ENABLE_TOOL_SEARCH": "1",
-    "CLAUDE_CODE_SILENT_TURN_REMINDER": "使用者一段時間沒收到你的訊息了，用繁體中文簡短說明你正在做什麼然後繼續。"
+    "ENABLE_TOOL_SEARCH": "1"
   },
   "extraKnownMarketplaces": {
     "anthropic-agent-skills": {
@@ -49,6 +48,12 @@
     "googlechrome": {
       "source": {
         "repo": "GoogleChrome/modern-web-guidance",
+        "source": "github"
+      }
+    },
+    "impeccable": {
+      "source": {
+        "repo": "pbakaus/impeccable",
         "source": "github"
       }
     },
@@ -97,6 +102,13 @@
     "ask": [],
     "defaultMode": "auto",
     "deny": []
+  },
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": {
+      "options": {
+        "instructionFiles": "claude-md-and-agents-md"
+      }
+    }
   },
   "preferredNotifChannel": "auto",
   "remoteControlAtStartup": false,
