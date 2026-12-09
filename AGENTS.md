@@ -22,6 +22,18 @@
 
 **任務主 agent**：照下方整份規則，自己負責品質與驗證；碰到範圍外的檔案先通知 orchestrator。
 
+# 收尾
+
+使用者說「收尾」且 MR 已合併（不論是否在 orchestrator 模式、是否在 Rex 裡）：不追 `main` pipeline、不再詢問，直接做：
+
+1. 拿掉 issue 的 `doing`（issue 由 `Closes` 自動關閉；沒關就手動關）。
+2. 關掉跑在該 worktree 的 dev server。
+3. 任務在 Rex tab 裡跑時，用 `rex window close` 關掉那個 tab；不在 Rex 裡、或本 session 就在該 worktree 時，改用 `ExitWorktree` 退出。
+4. `git worktree unlock`（`claude -w` 會鎖住 worktree）後 `git worktree remove`，`git branch -D` 刪本機分支。
+5. 主目錄的 `main` 拉到最新。
+
+worktree 有未 commit 的改動或沒進 `main` 的 commit 時，在回報裡列出來。
+
 # Sub agent 派工
 
 **預設主 agent 自己做**：同一個 context 看得到每一步的結果，比 sub agent 回傳的摘要完整，也少一次轉手的延遲與遺漏。符合下列任一條件才派出去，派之前要能一次講清楚交付物、結果能便宜驗證：
