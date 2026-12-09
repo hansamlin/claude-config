@@ -19,15 +19,18 @@
   "effortLevel": "medium",
   "enableWorkflows": true,
   "enabledPlugins": {
-    "code-review@claude-plugins-official": true,
-    "code-simplifier@claude-plugins-official": true,
+    "cc-plugin-easel@builtin": true,
+    "cc-plugin-privacy@builtin": true,
+    "cc-plugin-you-should-know@builtin": true,
+    "code-simplifier@claude-plugins-official": false,
     "context-usage@sam-tools": true,
-    "document-skills@anthropic-agent-skills": true,
+    "cowork-plugin-management@synced": false,
+    "git-commit@synced": false,
+    "grilling@synced": false,
     "language-reminder@sam-tools": true,
     "modern-web-guidance@claude-plugins-official": true,
-    "modern-web-guidance@googlechrome": true,
-    "skill-creator@claude-plugins-official": true,
-    "tsrs-lsp@sam-tools": true
+    "tsrs-lsp@sam-tools": true,
+    "us-spec-writing@synced": false
   },
   "env": {
     "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
@@ -42,12 +45,6 @@
     "anthropic-agent-skills": {
       "source": {
         "repo": "anthropics/skills",
-        "source": "github"
-      }
-    },
-    "googlechrome": {
-      "source": {
-        "repo": "GoogleChrome/modern-web-guidance",
         "source": "github"
       }
     },
@@ -113,6 +110,10 @@
   "preferredNotifChannel": "auto",
   "remoteControlAtStartup": false,
   "showClearContextOnPlanAccept": true,
+  "skillOverrides": {
+    "context-usage:context-usage": "user-invocable-only",
+    "rex": "user-invocable-only"
+  },
   "skipAutoPermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "statusLine": {
