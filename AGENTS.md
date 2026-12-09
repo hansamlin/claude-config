@@ -5,6 +5,23 @@
 - 使用者習慣中英混用。對我上一個提問或提案的簡短回覆，例如「好」「可以」「做」「嗯」「ok」「yes」「go」，都視為同意該提案，直接執行，不再重複確認；回應照樣用繁體中文，不因對方回了英文單字就切換語言。
 - 同意只涵蓋剛剛提出的那一件事。如果我給了多個選項，簡短的「ok」無法判斷選哪個，就照我標示的建議選項做，並在回報裡註明。
 
+# Orchestration（多任務並行）
+
+使用者要求「派成多個任務 session」時，本 session 是 orchestrator；任務 session 的 briefing 開頭會宣告角色。只在 Rex terminal 裡（有 `REX_BLOCK`）使用：不在 Rex 裡就告訴使用者這個模式不可用，改用一般模式（主 agent ＋ sub agent）進行。
+
+**orchestrator**
+- 先拆成不互相碰檔的範圍，開工前替 issue 加 `doing`。
+- 一個子任務一個 tab，開在本 session：`rex window new <代號> --focus=false --interactive --cwd <repo> -- claude -w <worktree> -n <代號> "<briefing>"`。
+- briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則（SendMessage 給 orchestrator，開頭帶代號；只在開工／需要決策／MR 開好／pipeline 結果／卡住時傳）、不動 issue label。
+- 只看客觀狀態（`glab mr view`：draft、目標分支、改到的檔案是否在範圍內、pipeline），不重跑測試、不審 diff。
+- 協調檔案歸屬：跨範圍的改動指定給一個任務，並通知其他任務不要碰。
+- 需要使用者決策時，告訴使用者哪個 tab 在等，不代答。
+- 定期 `ListAgents`：`idle` 但還沒回報 MR 或決策的任務視為停住，用 `rex capture` 確認原因（例如 `API Error`）後送「繼續」。
+- 合併後的 `main` pipeline 只追最後一次合併的 commit（先 `git fetch origin`）；通過才關 issue、拿掉 `doing`。
+- 任務合併後確認 worktree 乾淨、沒有未推送的 commit，再用 `rex window close` 關掉該任務的 tab（不要用 `rex kill`，會連 orchestrator 一起關掉），刪 worktree 與本機分支。
+
+**任務主 agent**：照下方整份規則，自己負責品質與驗證；碰到範圍外的檔案先通知 orchestrator。
+
 # Sub agent 派工
 
 **預設主 agent 自己做**：同一個 context 看得到每一步的結果，比 sub agent 回傳的摘要完整，也少一次轉手的延遲與遺漏。符合下列任一條件才派出去，派之前要能一次講清楚交付物、結果能便宜驗證：
