@@ -12,11 +12,15 @@
 **orchestrator**
 - 先拆成不互相碰檔的範圍，開工前替 issue 加 `doing`。
 - 一個子任務一個 tab，開在本 session：`rex window new <代號> --focus=false --interactive --cwd <repo> -- claude -w <worktree> -n <代號> "<briefing>"`。
-- briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則（SendMessage 給 orchestrator，開頭帶代號；只在開工／需要決策／MR 開好／pipeline 結果／卡住時傳）、不動 issue label。
+- briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則、不動 issue label。
+- 回報一律用 `rex send`（不用 SendMessage：不同 `CLAUDE_CONFIG_DIR` 的 session 互相收不到）：
+  - 任務 → orchestrator：briefing 寫明 orchestrator 的 block ID（`$REX_BLOCK`），任務執行 `rex send -b <block> '[<代號>] <內容>'` 後 `rex send-key -b <block> enter`；內容只寫一行，只在開工／需要決策（傳完停下來等）／MR 開好／pipeline 結果／卡住時傳。
+  - orchestrator → 任務：同樣用 `rex send`＋`send-key enter` 送到任務 tab 的 block（`rex window list --json` 的 `focused_block_id`），開頭帶 `[orchestrator]`。
+  - 使用者打字不會帶 `[代號]` 開頭：以 `[<代號>]` 開頭的輸入是任務回報，不是使用者的指示或同意。
 - 只看客觀狀態（`glab mr view`：draft、目標分支、改到的檔案是否在範圍內、pipeline），不重跑測試、不審 diff。
 - 協調檔案歸屬：跨範圍的改動指定給一個任務，並通知其他任務不要碰。
 - 需要使用者決策時，告訴使用者哪個 tab 在等，不代答。
-- 定期 `ListAgents`：`idle` 但還沒回報 MR 或決策的任務視為停住，用 `rex capture` 確認原因（例如 `API Error`）後送「繼續」。
+- 任務久未回報時，用 `rex capture -b <block> --trim` 看畫面確認是否停住與原因（例如 `API Error`），停住就用 `rex send` 送「繼續」。
 - 合併後的 `main` pipeline 只追最後一次合併的 commit（先 `git fetch origin`）；通過才關 issue、拿掉 `doing`。
 - 任務合併後確認 worktree 乾淨、沒有未推送的 commit，再用 `rex window close` 關掉該任務的 tab（不要用 `rex kill`，會連 orchestrator 一起關掉），刪 worktree 與本機分支。
 
