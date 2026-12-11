@@ -27,6 +27,8 @@ wait-pipeline [--no-retry] <sha|mr|id> <值> [intervalSeconds] [maxSeconds]
 
 用 Bash 工具呼叫時帶 `run_in_background: true`（背景執行不受 Bash 的 `timeout` 限制，由腳本自己的 `maxSeconds` 逾時）。腳本結束時會通知你，**不要**輪詢輸出檔、不要 `sleep` 等它。找到 pipeline 之後會鎖定它的編號，之後新建的 pipeline 不影響。
 
+等的是 MR 的 pipeline 時，每輪也會看 MR 有沒有衝突（`detailed_merge_status` 為 `conflict` 或 `has_conflicts: true`，常見於 pipeline 跑到一半時別的 MR 先合併進目標分支）：有就立刻以結束碼 5 結束，不等 pipeline 跑完；pipeline 已經成功也一樣。`--no-retry` 不影響這項檢查。`sha`／`id` 範圍會從 pipeline 的 ref 自動找 MR（`refs/merge-requests/<iid>/…` 直接取；非預設分支查該分支開著的 MR，剛好一個才算），等預設分支（`main`）的 pipeline 時不查。
+
 ## 自動 retry 暫時性連線失敗
 
 自架 runner 偶爾連不到 GitLab（job log 結尾像 `fatal: unable to access 'https://…': Failed to connect to … port 443 … Could not connect to server`），這種 job 重跑就會過。pipeline 變成 `failed` 時，腳本會：
@@ -45,5 +47,6 @@ wait-pipeline [--no-retry] <sha|mr|id> <值> [intervalSeconds] [maxSeconds]
 | 1 | `failed`（不可自動 retry，或 retry 滿 2 次仍失敗）、`canceled`、`skipped` 或 `manual`（要有人手動觸發 job），輸出狀態與網址 | 回報使用者並附網址與失敗 job（有 `retried:` 就一併說明 retry 過哪些），不要當作成功；不要自行重跑 pipeline |
 | 2 | 參數錯誤、`sha` 解析不到 commit，或啟動時從 git remote 解析不到 GitLab 專案（會印出 glab 的回應） | 補參數；解析不到 commit 就先 `git fetch origin`；解析不到專案就確認在 repo 裡執行、`glab` 登入與網路正常 |
 | 3 | 逾時，輸出 `pipeline=<編號>` 或 `not found` 與目前狀態 | 有編號且是 `running`／`pending` 就再執行一次（可改用 `id <編號>`）；`not found` 持續出現，先確認 commit 對不對、該 ref 有沒有觸發 pipeline，再回報使用者 |
+| 5 | MR 有衝突，輸出 `conflict: iid=… pipeline=… url=…` | pipeline 結果已不重要：`git fetch origin` 後把目標分支 rebase（或 merge）進來、解衝突、跑過相關測試再 push，然後對新 pipeline 重新執行 `wait-pipeline mr <iid>`。衝突內容需要判斷取捨時先問使用者 |
 
 結束碼 0 才代表 pipeline 成功，不要只因為腳本結束就當作成功。

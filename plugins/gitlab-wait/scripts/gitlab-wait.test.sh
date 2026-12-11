@@ -22,6 +22,7 @@ mkdir -p "$BIN"
 #   - 找出以 projects/ 開頭的參數當 path；有 -X POST 或 --method POST 即為 POST。
 #   - pipeline 狀態：每次 GET pipeline 消耗 pipeline.seq 的一行（最後一行沿用）。
 #   - MR 狀態：每次 GET MR 消耗 mr.seq 的一行（最後一行沿用）。
+#   - MR 最新 pipeline 清單（projects/42/merge_requests/<iid>/pipelines）依 mr-pipelines 回應。
 #   - failed／include_retried 的 job 清單與 trace 依 fixture 檔回應；
 #     job 清單的版本依目前的 retry 次數（retries 檔）挑 failed-R<n>／all-R<n>。
 #   - retry 會把 retries 加 1，新 job id = 舊 id + 1000。
@@ -87,10 +88,18 @@ case "$method $path" in
     echo $((r + 1)) > "$F/retries"
     name=$(grep -h -o "\"id\":$jid,\"name\":\"[^\"]*\"" "$F"/all-R* 2>/dev/null | head -n 1 | sed 's/.*"name":"//; s/"$//')
     printf '{"id":%s,"name":"%s","status":"pending"}\n' "$((jid + 1000))" "$name" ;;
+  "GET projects/42/pipelines?"*)
+    cat "$F/sha-pipelines" ;;
   "GET projects/42/pipelines/"*)
     pid=${path##*/}
     if [ -f "$F/pipeline.seq" ]; then st=$(next_line "$F/pipeline.seq"); else st=running; fi
-    printf '{"id":%s,"status":"%s","web_url":"https://gitlab.example.com/grp/proj/-/pipelines/%s"}\n' "$pid" "$st" "$pid" ;;
+    refpart=""
+    if [ -f "$F/pipeline-ref" ]; then refpart=$(printf ',"ref":"%s"' "$(cat "$F/pipeline-ref")"); fi
+    printf '{"id":%s,"status":"%s","web_url":"https://gitlab.example.com/grp/proj/-/pipelines/%s"%s}\n' "$pid" "$st" "$pid" "$refpart" ;;
+  "GET projects/42/merge_requests?"*)
+    cat "$F/mr-lookup" ;;
+  "GET projects/42/merge_requests/"*"/pipelines"*)
+    cat "$F/mr-pipelines" ;;
   "GET projects/42/merge_requests/"*)
     next_line "$F/mr.seq" ;;
   *)
@@ -124,11 +133,11 @@ arr() { # arr <obj>... -> 輸出 JSON 陣列
   printf '%s]\n' "$out"
 }
 
-mrj() { # mrj <state> <head_pipeline_status>
-  local sha="null"
+mrj() { # mrj <state> <head_pipeline_status> [has_conflicts=false] [detailed_merge_status=mergeable]
+  local sha="null" conflicts="${3:-false}" dms="${4:-mergeable}"
   [ "$1" = "merged" ] && sha='"0123456789abcdef0123456789abcdef01234567"'
-  printf '{"iid":112,"state":"%s","merge_commit_sha":%s,"head_pipeline":{"id":9001,"status":"%s","web_url":"https://gitlab.example.com/grp/proj/-/pipelines/9001"}}' \
-    "$1" "$sha" "$2"
+  printf '{"iid":112,"state":"%s","merge_commit_sha":%s,"has_conflicts":%s,"detailed_merge_status":"%s","web_url":"https://gitlab.example.com/grp/proj/-/merge_requests/112","head_pipeline":{"id":9001,"status":"%s","web_url":"https://gitlab.example.com/grp/proj/-/pipelines/9001"}}' \
+    "$1" "$sha" "$conflicts" "$dms" "$2"
 }
 
 CASE_N=0
@@ -140,7 +149,10 @@ new_case() { # new_case <標題>：每個情境獨立的 fixture 目錄與 log
   mkdir -p "$FIX"
   LOG="$FIX/calls.log"
   : > "$LOG"
-  printf '{"id":42,"path_with_namespace":"grp/proj"}\n' > "$FIX/project"
+  printf '{"id":42,"path_with_namespace":"grp/proj","default_branch":"main"}\n' > "$FIX/project"
+  printf '[{"id":9001,"status":"running"}]\n' > "$FIX/mr-pipelines"
+  printf '[]\n' > "$FIX/mr-lookup"
+  printf '[{"id":9001}]\n' > "$FIX/sha-pipelines"
   echo "── $1"
 }
 
@@ -411,6 +423,159 @@ OUT=$(cd "$REPO" && env PATH="$NOJQ" GLW_FIX="$FIX" GLW_LOG="$LOG" /bin/sh "$PIP
 RC=$?
 check_eq "exit 1" 1 "$RC"
 check "輸出含 failed: pipeline=" "failed: pipeline=9001" "$OUT"
+check_eq "不 POST" 0 "$(post_count)"
+
+new_case "18. wait-mr-merged：第一輪 opened 無衝突、第二輪有衝突 → exit 5（立刻結束）"
+seq_set mr.seq "$(mrj opened running false mergeable)" "$(mrj opened running true conflict)"
+run_mr 112 1 10
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_eq "MR 只 GET 2 次（第二輪即停）" 2 "$(grep -c '^GET projects/42/merge_requests/' "$LOG")"
+check_eq "不 POST" 0 "$(post_count)"
+
+new_case "19. wait-mr-merged：detailed_merge_status:conflict（has_conflicts:false）→ exit 5"
+seq_set mr.seq "$(mrj opened running false conflict)"
+run_mr 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+
+new_case "20. wait-mr-merged：只有 has_conflicts:true（detailed_merge_status:mergeable）→ exit 5"
+seq_set mr.seq "$(mrj opened running true mergeable)"
+run_mr 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+
+new_case "21. wait-mr-merged --no-retry：有衝突 → exit 5"
+seq_set mr.seq "$(mrj opened running true conflict)"
+run_mr --no-retry 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_eq "不 POST" 0 "$(post_count)"
+
+new_case "22. wait-mr-merged：衝突且 head pipeline failed（連線錯誤）→ exit 5，不 retry、不 POST"
+seq_set mr.seq "$(mrj opened failed true conflict)"
+put_failed 0 "$(jobj 1401 build failed false script_failure)"
+put_all 0 "$(jobj 1401 build failed false script_failure)"
+put_trace 1401 "$CONN"
+run_mr 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_not "不 retry（無 retry 行）" "retry:" "$OUT"
+check_eq "不 POST" 0 "$(post_count)"
+
+new_case "23. wait-pipeline mr：pipeline running、MR 第二輪才有衝突 → exit 5，不等到逾時"
+seq_set pipeline.seq running
+seq_set mr.seq "$(mrj opened running false mergeable)" "$(mrj opened running true conflict)"
+run_pipe mr 112 1 10
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_not "未逾時" "TIMEOUT" "$OUT"
+
+new_case "24. wait-pipeline mr：pipeline success 但 MR 有衝突 → exit 5（不是 0）"
+seq_set pipeline.seq success
+seq_set mr.seq "$(mrj opened success true conflict)"
+run_pipe mr 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_not "不印 success" "success: pipeline=" "$OUT"
+
+new_case "25. wait-pipeline mr：MR 無衝突、pipeline running → success → exit 0"
+seq_set pipeline.seq running success
+seq_set mr.seq "$(mrj opened running false mergeable)"
+run_pipe mr 112 1 5
+check_eq "exit 0" 0 "$RC"
+check "輸出含 success: pipeline=9001" "success: pipeline=9001" "$OUT"
+check_not "不印 conflict" "conflict:" "$OUT"
+
+new_case "26. wait-pipeline mr --no-retry：pipeline failed 且 MR 有衝突 → exit 5，不 retry、不 POST"
+seq_set pipeline.seq failed
+seq_set mr.seq "$(mrj opened failed true conflict)"
+put_failed 0 "$(jobj 1501 build failed false script_failure)"
+put_all 0 "$(jobj 1501 build failed false script_failure)"
+put_trace 1501 "$CONN"
+run_pipe --no-retry mr 112 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_eq "不 POST" 0 "$(post_count)"
+
+new_case "27. wait-pipeline id 9001：success → exit 0，log 不含 merge_requests"
+seq_set pipeline.seq success
+run_pipe id 9001 1 5
+check_eq "exit 0" 0 "$RC"
+check "輸出含 success: pipeline=9001" "success: pipeline=9001" "$OUT"
+check_not "不查 MR" "merge_requests" "$(log_txt)"
+
+new_case "28. id 範圍 ref=refs/merge-requests/112/head：直接用 iid，MR 第二輪有衝突 → exit 5，不查清單"
+printf 'refs/merge-requests/112/head\n' > "$FIX/pipeline-ref"
+seq_set pipeline.seq running
+seq_set mr.seq "$(mrj opened running false mergeable)" "$(mrj opened running true conflict)"
+run_pipe id 9001 1 10
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check_not "不查 merge_requests 清單" "merge_requests?" "$(log_txt)"
+
+new_case "29. id 範圍 ref=feat/x：查到唯一 MR（iid 112），pipeline success 但有衝突 → exit 5，查找只做一次"
+printf 'feat/x\n' > "$FIX/pipeline-ref"
+arr "$(mrj opened success true conflict)" > "$FIX/mr-lookup"
+seq_set pipeline.seq success
+seq_set mr.seq "$(mrj opened success true conflict)"
+run_pipe id 9001 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check "查找含 source_branch=feat%2Fx" "source_branch=feat%2Fx" "$(log_txt)"
+check_eq "查找只出現一次" 1 "$(grep -c '^GET projects/42/merge_requests?' "$LOG")"
+
+new_case "30. id 範圍 ref=feat/x：查到唯一 MR（無衝突），pipeline running → success → exit 0，查找只做一次"
+printf 'feat/x\n' > "$FIX/pipeline-ref"
+arr "$(mrj opened running false mergeable)" > "$FIX/mr-lookup"
+seq_set pipeline.seq running success
+seq_set mr.seq "$(mrj opened running false mergeable)"
+run_pipe id 9001 1 5
+check_eq "exit 0" 0 "$RC"
+check "輸出含 success: pipeline=9001" "success: pipeline=9001" "$OUT"
+check_eq "查找只出現一次" 1 "$(grep -c '^GET projects/42/merge_requests?' "$LOG")"
+
+new_case "31. id 範圍 ref=feat/x：查無 MR（[]）→ 不檢查衝突，pipeline running → success → exit 0，不查單一 MR"
+printf 'feat/x\n' > "$FIX/pipeline-ref"
+printf '[]\n' > "$FIX/mr-lookup"
+seq_set pipeline.seq running success
+seq_set mr.seq "$(mrj opened running true conflict)"
+run_pipe id 9001 1 5
+check_eq "exit 0" 0 "$RC"
+check "輸出含 success: pipeline=9001" "success: pipeline=9001" "$OUT"
+check_not "沒有查單一 MR" "merge_requests/" "$(log_txt)"
+check_eq "查找只出現一次" 1 "$(grep -c '^GET projects/42/merge_requests?' "$LOG")"
+
+new_case "32. id 範圍 ref=main（預設分支）→ 不檢查衝突，success → exit 0，log 不含 merge_requests"
+printf 'main\n' > "$FIX/pipeline-ref"
+seq_set pipeline.seq success
+seq_set mr.seq "$(mrj opened success true conflict)"
+run_pipe id 9001 1 5
+check_eq "exit 0" 0 "$RC"
+check "輸出含 success: pipeline=9001" "success: pipeline=9001" "$OUT"
+check_not "不查 MR" "merge_requests" "$(log_txt)"
+
+new_case "33. sha 範圍：sha 查到 pipeline 9001，ref=refs/merge-requests/112/head，MR 有衝突 → exit 5"
+git -C "$REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m x >/dev/null 2>&1
+printf 'refs/merge-requests/112/head\n' > "$FIX/pipeline-ref"
+printf '[{"id":9001}]\n' > "$FIX/sha-pipelines"
+seq_set pipeline.seq success
+seq_set mr.seq "$(mrj opened success true conflict)"
+run_pipe sha HEAD 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
+check "查 pipeline 清單（sha）" "GET projects/42/pipelines?sha=" "$(log_txt)"
+
+new_case "34. --no-retry id 範圍 ref=refs/merge-requests/112/head：MR 有衝突 → exit 5，不 POST"
+printf 'refs/merge-requests/112/head\n' > "$FIX/pipeline-ref"
+seq_set pipeline.seq failed
+put_failed 0 "$(jobj 1601 build failed false script_failure)"
+put_all 0 "$(jobj 1601 build failed false script_failure)"
+put_trace 1601 "$CONN"
+seq_set mr.seq "$(mrj opened failed true conflict)"
+run_pipe --no-retry id 9001 1 5
+check_eq "exit 5" 5 "$RC"
+check "輸出含 conflict: iid=112" "conflict: iid=112" "$OUT"
 check_eq "不 POST" 0 "$(post_count)"
 
 echo

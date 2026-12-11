@@ -9,8 +9,9 @@
 # 預設每 20 秒查一次、最多等 1800 秒。
 # 每輪也看 MR 的 head pipeline：failed 且失敗的 job 都是 runner 連不到 GitLab 這類暫時性錯誤時，
 # 自動 retry 那些 job（同名 job 最多 2 次）繼續等，規則見 gitlab-retry.sh；--no-retry 關閉（也不看 pipeline）。
+# 每輪也看 MR 是否有衝突（別的 MR 先合併進目標分支時會發生），有就立刻結束；--no-retry 不影響。
 # 結束碼：0 已合併（印出 merge commit）；1 已關閉但沒合併；2 參數錯誤；3 逾時（MR 仍是 opened）；
-#         4 head pipeline 失敗且不可自動 retry（自動合併不會發生）。
+#         4 head pipeline 失敗且不可自動 retry（自動合併不會發生）；5 MR 有衝突（自動合併不會發生）。
 . "$(dirname "$0")/gitlab-retry.sh"
 RETRY=1
 if [ "$1" = "--no-retry" ]; then
@@ -48,7 +49,8 @@ cd /
 
 elapsed=0
 while :; do
-  json=$(glab api --hostname "$HOST" "$P/merge_requests/$IID" 2>&1)
+  # with_merge_status_recheck：讓 GitLab 重新計算可否合併，目標分支有新 commit 時衝突才會反映出來。
+  json=$(glab api --hostname "$HOST" "$P/merge_requests/$IID?with_merge_status_recheck=true" 2>&1)
   # 取第一個 "state"（MR 自己的；description 與 title 裡的引號都被跳脫，不會誤中）。
   # glab 失敗或回傳不是 JSON 時 state 為空，當作還沒合併繼續等。
   state=$(printf '%s' "$json" | grep -o '"state":"[a-z]*"' | head -1 | cut -d'"' -f4)
@@ -63,6 +65,10 @@ while :; do
       exit 1
       ;;
     opened)
+      if gitlab_mr_has_conflict "$json"; then
+        echo "conflict: iid=$IID url=$(gitlab_mr_url "$json")"
+        exit 5
+      fi
       if [ "$RETRY" = 1 ] && command -v jq >/dev/null 2>&1; then
         hp=$(printf '%s' "$json" | jq -r '.head_pipeline // empty | "\(.id) \(.status) \(.web_url // "")"' 2>/dev/null)
         hp_id=${hp%% *}
