@@ -7,13 +7,17 @@
 #              解析前要先 git fetch。pipeline 還沒建立時會繼續等，不會誤抓前一個 commit 的結果。
 #   mr <iid>：該 MR 最新的 pipeline。
 #   id <pipelineId>：指定的 pipeline。
+# 等的是 MR 的 pipeline 時，每輪也看 MR 是否有衝突（pipeline 跑到一半時別的 MR 先合併），有就立刻結束，
+# 不等 pipeline 跑完；--no-retry 不影響。sha／id 範圍由 pipeline 的 ref 找 MR：refs/merge-requests/<iid>/…
+# 直接取 iid；非預設分支的 ref 查該分支開著的 MR（剛好一個才算）；預設分支不查。
 #   例：wait-pipeline sha 88d213f
 #       wait-pipeline mr 114 15 300
 #       wait-pipeline id 49862
 # 預設每 20 秒查一次、最多等 1800 秒。找到 pipeline 之後就鎖定它的編號，之後新建的 pipeline 不影響。
 # pipeline failed 且失敗的 job 都是 runner 連不到 GitLab 這類暫時性錯誤時，自動 retry 那些 job
 # （同名 job 最多 2 次）並繼續等同一條 pipeline，規則見 gitlab-retry.sh；--no-retry 關閉。
-# 結束碼：0 success；1 failed（不可自動 retry）／canceled／skipped／manual（輸出狀態與網址）；2 參數錯誤；3 逾時。
+# 結束碼：0 success；1 failed（不可自動 retry）／canceled／skipped／manual（輸出狀態與網址）；2 參數錯誤；3 逾時；
+#         5 MR 有衝突。
 . "$(dirname "$0")/gitlab-retry.sh"
 RETRY=1
 if [ "$1" = "--no-retry" ]; then
@@ -54,8 +58,12 @@ if [ -z "$HOST" ] || [ -z "$PROJECT" ]; then
   exit 2
 fi
 P="projects/$PROJECT"
+DEFAULT_BRANCH=$(printf '%s' "$resolved" | grep -o '"default_branch":"[^"]*"' | head -1 | cut -d'"' -f4)
 
 PID=""
+# MR_IID：要檢查衝突的 MR；MR_DONE=1 表示已經找過（找到或確定沒有），不再查。
+MR_IID=""
+MR_DONE=0
 case "$SCOPE" in
   sha)
     FULL=$(git rev-parse --verify "$VALUE^{commit}" 2>/dev/null) || {
@@ -69,6 +77,8 @@ case "$SCOPE" in
       *[!0-9]*) usage ;;
     esac
     LIST="$P/merge_requests/$VALUE/pipelines?per_page=1"
+    MR_IID="$VALUE"
+    MR_DONE=1
     ;;
   id)
     case "$VALUE" in
@@ -78,6 +88,32 @@ case "$SCOPE" in
     ;;
 esac
 cd /
+
+# find_mr <ref>：由 pipeline 的 ref 找出對應的 MR，設定 MR_IID；查清單失敗時不設 MR_DONE，下一輪再找。
+find_mr() {
+  case "$1" in
+    refs/merge-requests/*)
+      MR_IID=$(printf '%s' "$1" | cut -d/ -f3)
+      case "$MR_IID" in '' | *[!0-9]*) MR_IID="" ;; esac
+      MR_DONE=1
+      return
+      ;;
+    '' | "$DEFAULT_BRANCH" | refs/*)
+      MR_DONE=1
+      return
+      ;;
+  esac
+  # 分支名稱的 URL 編碼：git 分支名稱不含空白，常見需要編的只有這幾個。
+  _branch=$(printf '%s' "$1" | sed 's/%/%25/g; s#/#%2F#g; s/#/%23/g; s/&/%26/g; s/+/%2B/g')
+  _list=$(glab api --hostname "$HOST" "$P/merge_requests?state=opened&source_branch=$_branch" 2>&1)
+  case "$_list" in
+    \[*) ;;
+    *) return ;;
+  esac
+  MR_DONE=1
+  _iids=$(printf '%s' "$_list" | grep -o '"iid":[0-9]*' | cut -d: -f2)
+  [ "$(printf '%s\n' "$_iids" | grep -c .)" = 1 ] && MR_IID="$_iids"
+}
 
 elapsed=0
 out=""
@@ -92,9 +128,18 @@ while :; do
   if [ -n "$PID" ]; then
     json=$(glab api --hostname "$HOST" "$P/pipelines/$PID" 2>&1)
     out="$json"
-    # 單一 pipeline 物件裡，第一個 "status"、"web_url" 都是 pipeline 自己的（後面的是巢狀的 user 等）。
+    # 單一 pipeline 物件裡，第一個 "status"、"web_url"、"ref" 都是 pipeline 自己的（後面的是巢狀的 user 等）。
     status=$(printf '%s' "$json" | grep -o '"status":"[a-z_]*"' | head -1 | cut -d'"' -f4)
     url=$(printf '%s' "$json" | grep -o '"web_url":"[^"]*"' | head -1 | cut -d'"' -f4)
+    [ "$MR_DONE" = 1 ] || [ -z "$status" ] || find_mr "$(printf '%s' "$json" | grep -o '"ref":"[^"]*"' | head -1 | cut -d'"' -f4)"
+  fi
+  # 衝突先於 pipeline 狀態判斷：有衝突時 pipeline 就算成功也得 rebase 後重跑。
+  if [ -n "$MR_IID" ]; then
+    mr_json=$(glab api --hostname "$HOST" "$P/merge_requests/$MR_IID?with_merge_status_recheck=true" 2>&1)
+    if printf '%s' "$mr_json" | grep -Eq '"state": *"opened"' && gitlab_mr_has_conflict "$mr_json"; then
+      echo "conflict: iid=$MR_IID pipeline=${PID:-none} url=$(gitlab_mr_url "$mr_json")"
+      exit 5
+    fi
   fi
   case "$status" in
     success)

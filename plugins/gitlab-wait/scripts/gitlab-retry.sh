@@ -1,4 +1,5 @@
-# 共用函式：pipeline failed 時，把「runner 連不到 GitLab」這類暫時性失敗的 job 自動 retry。
+# 共用函式：pipeline failed 時，把「runner 連不到 GitLab」這類暫時性失敗的 job 自動 retry；
+# 另有判斷 MR 衝突的小工具（gitlab_mr_has_conflict、gitlab_mr_url）。
 # 由 wait-pipeline.sh、wait-mr-merged.sh source；呼叫前要先設好 HOST 與 P（projects/<id>）。
 #
 # 為什麼讀 trace：runner clone 失敗（Failed to connect to … port 443）的 failure_reason 是
@@ -111,4 +112,16 @@ gitlab_retry_summary() {
   [ -n "$GITLAB_RETRIED" ] || return 0
   _s=$(printf '%s' "$GITLAB_RETRIED" | sed '/^$/d' | sort | uniq -c | awk '{c=$1; $1=""; sub(/^ /,""); printf "%s%s x%s", (NR>1?", ":""), $0, c}')
   echo "retried: $_s"
+}
+
+# gitlab_mr_has_conflict <MR JSON>：MR 有衝突回傳 0。detailed_merge_status 是較新的欄位，
+# has_conflicts 給舊版 GitLab；任一表示衝突就算（description 裡的引號被跳脫，不會誤中）。
+gitlab_mr_has_conflict() {
+  printf '%s' "$1" | grep -Eq '"has_conflicts": *true|"detailed_merge_status": *"conflict"'
+}
+
+# gitlab_mr_url <MR JSON>：MR 自己的 web_url（第一個 web_url 是 author 的，所以要 jq）；沒有 jq 時為空。
+gitlab_mr_url() {
+  command -v jq >/dev/null 2>&1 || return 0
+  printf '%s' "$1" | jq -r '.web_url // empty' 2>/dev/null
 }
