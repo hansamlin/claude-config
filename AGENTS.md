@@ -12,7 +12,7 @@
 **orchestrator**
 - 先拆成不互相碰檔的範圍，開工前替 issue 加 `doing`。
 - 一個子任務一個 tab，開在本 session：`rex window new <代號> --focus=false --interactive --cwd <repo> -- claude -w <worktree> -n <代號> "<briefing>"`。
-- briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則、不動 issue label。
+- briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則、不動 issue label、不在本機跑高負載（見〈本機負載〉）。
 - 回報一律用 `rex send`（不用 SendMessage：不同 `CLAUDE_CONFIG_DIR` 的 session 互相收不到）：
   - 任務 → orchestrator：briefing 寫明 orchestrator 的 block ID（`$REX_BLOCK`），任務執行 `rex send -b <block> '[<代號>] <內容>'` 後 `rex send-key -b <block> enter`；內容只寫一行，只在開工／需要決策（傳完停下來等）／MR 開好／pipeline 結果／卡住時傳。
   - orchestrator → 任務：同樣用 `rex send`＋`send-key enter` 送到任務 tab 的 block（`rex window list --json` 的 `focused_block_id`），開頭帶 `[orchestrator]`。
@@ -25,6 +25,14 @@
 - 任務合併後確認 worktree 乾淨、沒有未推送的 commit，再用 `rex window close` 關掉該任務的 tab（不要用 `rex kill`，會連 orchestrator 一起關掉），刪 worktree 與本機分支。
 
 **任務主 agent**：照下方整份規則，自己負責品質與驗證；碰到範圍外的檔案先通知 orchestrator。
+
+# 本機負載
+
+本機不跑高負載的工作（反覆執行同一測試、平行跑多份測試或瀏覽器、壓力測試），會讓電腦卡住、使用者無法工作；主 agent、任務 session、sub agent 都適用，派 sub agent 時寫進 briefing。
+
+- 需要高負載驗證（例如確認偶發失敗已修好）時挪到 CI：在分支暫時改 CI 設定（例如加一個反覆執行該測試的 job），push 讓 CI 跑，拿到結果後把 CI 設定改回原狀再 push；MR 最終不留暫時改動，結果寫進 MR 描述。
+- CI 也模擬不了的就不跑高負載，在回報裡註明沒驗到的部分。
+- 本機只跑單次的單檔或相關範圍測試，以及 lint、typecheck。
 
 # 收尾
 
