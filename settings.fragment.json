@@ -15,6 +15,8 @@
   "autoMemoryEnabled": false,
   "autoScrollEnabled": true,
   "autoUpdatesChannel": "latest",
+  "crossSessionInbound": "accept",
+  "dialogExpiry": "never",
   "editorMode": "normal",
   "effortLevel": "medium",
   "enableWorkflows": true,
@@ -27,7 +29,6 @@
     "cowork-plugin-management@synced": false,
     "git-commit@synced": false,
     "grilling@synced": false,
-    "language-reminder@sam-tools": true,
     "modern-web-guidance@claude-plugins-official": true,
     "tsrs-lsp@sam-tools": true,
     "us-spec-writing@synced": false
@@ -45,12 +46,6 @@
     "anthropic-agent-skills": {
       "source": {
         "repo": "anthropics/skills",
-        "source": "github"
-      }
-    },
-    "impeccable": {
-      "source": {
-        "repo": "pbakaus/impeccable",
         "source": "github"
       }
     },
@@ -104,6 +99,11 @@
     "cc-plugin-agents-md@builtin": {
       "options": {
         "instructionFiles": "claude-md-and-agents-md"
+      }
+    },
+    "cc-plugin-easel@builtin": {
+      "options": {
+        "autoCharts": true
       }
     }
   },
