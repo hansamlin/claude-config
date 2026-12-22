@@ -122,10 +122,10 @@ fragment 裡的路徑寫成 `__CLAUDE_DIR__` 佔位符，安裝時填成實際�
 
 本 plugin 照官方 LSP plugin 的做法：**plugin 只放 LSP 設定，不打包執行檔**。`plugin.json` 的 `command` 是裸指令 `tsrs`，從 PATH 找，以 `tsrs --lsp --stdio` 啟動，協定與 `tsgo --lsp --stdio` 相同。tsrs 本體是 npm 套件 [`tsrs`](https://github.com/oxc-project/tsrs)。
 
-所以需要先全域安裝，版本精確釘在 `0.20.1-ts7.1.0-beta`（預發行版，刻意不用 `^`）：
+所以需要先全域安裝，版本精確釘在 `7.1.0`（刻意不用 `^`，讓每台機器一致）：
 
 ```bash
-npm install -g tsrs@0.20.1-ts7.1.0-beta
+npm install -g tsrs@7.1.0
 ```
 
 `install.sh` 會代為執行這一行（已是該版本就略過；失敗只印警告，需手動補裝）。只用 `/plugin install tsrs-lsp@sam-tools` 而不跑 `install.sh` 的人，也要自己全域安裝 tsrs，plugin 不會幫你裝。
