@@ -64,12 +64,14 @@ briefing 寫明任務原文、角色邊界（不越權、不 commit）與相關�
 
 | 角色 | `model` | `effort` |
 | --- | --- | --- |
-| 寫測試、機械性實作（批次改名、照既有 pattern 補檔、規格寫死的小改動） | `haiku` | `high` |
+| 寫測試（案例已列好）、機械性實作（批次改名、照既有 pattern 補檔、規格寫死的小改動） | `haiku` | `high` |
+| 寫測試，且案例需自行推導（briefing 列不出具體的輸入與預期輸出） | `sonnet` | `medium` |
 | 需要判斷或跨多檔協調的實作 | `opus` | `medium` |
 | review 測試 | `opus` | `medium` |
 | UI 截圖檢查（一律派出，主 agent 只收結論） | `opus` | `medium` |
 
 - 每次呼叫都明確帶 `model` 與 `effort`（`fork` 會忽略 `model`，除外）。
+- `haiku` 寫的測試因漏案例或斷言太鬆被 review 退件一次，就改派 `sonnet`／`medium` 重寫，不讓 `haiku` 重試第二次。
 
 ## 驗證
 
