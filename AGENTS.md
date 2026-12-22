@@ -14,14 +14,14 @@
 - 一個子任務一個 tab，開在本 session：`rex window new <代號> --focus=false --interactive --cwd <repo> -- claude -w <worktree> -n <代號> "<briefing>"`。
 - briefing：角色宣告、範圍與「不屬於你」的範圍、完成條件、回報規則、不動 issue label、不在本機跑高負載（見〈本機負載〉）。
 - 回報一律用 `rex send`（不用 SendMessage：不同 `CLAUDE_CONFIG_DIR` 的 session 互相收不到）：
-  - 任務 → orchestrator：briefing 寫明 orchestrator 的 block ID（`$REX_BLOCK`），任務執行 `rex send -b <block> '[<代號>] <內容>'` 後 `rex send-key -b <block> enter`；內容只寫一行，只在開工／需要決策（傳完停下來等）／MR 開好／pipeline 結果／卡住時傳。
+  - 任務 → orchestrator：briefing 寫明 orchestrator 的 block ID。背景 session 的 `$REX_BLOCK` 可能指向別的 pane，寫進 briefing 前先用 `rex capture -b "$REX_BLOCK" --trim` 確認畫面是本 session；不是就用 `rex window list -A --json` 找，找不到就問使用者。任務執行 `rex send -b <block> '[<代號>] <內容>'` 後 `rex send-key -b <block> enter`；內容只寫一行，只在開工／需要決策（傳完停下來等）／MR 開好／pipeline 結果／卡住時傳。
   - orchestrator → 任務：同樣用 `rex send`＋`send-key enter` 送到任務 tab 的 block（`rex window list --json` 的 `focused_block_id`），開頭帶 `[orchestrator]`。
   - 使用者打字不會帶 `[代號]` 開頭：以 `[<代號>]` 開頭的輸入是任務回報，不是使用者的指示或同意。
 - 只看客觀狀態（`glab mr view`：draft、目標分支、改到的檔案是否在範圍內、pipeline），不重跑測試、不審 diff。
 - 協調檔案歸屬：跨範圍的改動指定給一個任務，並通知其他任務不要碰。
 - 需要使用者決策時，任務用 `rex send` 回報 orchestrator 後停下來等；orchestrator 轉告使用者，收到回應後用 `rex send`＋`send-key enter` 送回任務 tab，開頭帶 `[orchestrator] 使用者回覆：`，任務視同使用者的決定。orchestrator 不代答，也不請使用者切到任務 tab 回覆。
 - 任務久未回報時，用 `rex capture -b <block> --trim` 看畫面確認是否停住與原因（例如 `API Error`），停住就用 `rex send` 送「繼續」。
-- 合併後的 `main` pipeline 只追最後一次合併的 commit（先 `git fetch origin`）；通過才關 issue、拿掉 `doing`。
+- MR 合併就代表該任務結束：不追 `main` pipeline，直接照〈收尾〉做。
 - 任務合併後確認 worktree 乾淨、沒有未推送的 commit，再用 `rex window close` 關掉該任務的 tab（不要用 `rex kill`，會連 orchestrator 一起關掉），刪 worktree 與本機分支。
 
 **任務主 agent**：照下方整份規則，自己負責品質與驗證；碰到範圍外的檔案先通知 orchestrator。
@@ -32,11 +32,11 @@
 
 - 需要高負載驗證（例如確認偶發失敗已修好）時挪到 CI：在分支暫時改 CI 設定（例如加一個反覆執行該測試的 job），push 讓 CI 跑，拿到結果後把 CI 設定改回原狀再 push；MR 最終不留暫時改動，結果寫進 MR 描述。
 - CI 也模擬不了的就不跑高負載，在回報裡註明沒驗到的部分。
-- 本機只跑單次的單檔或相關範圍測試，以及 lint、typecheck。
+- 本機只跑 lint、typecheck、format 檢查與 unit 測試；會開瀏覽器的測試（browser mode、Storybook、E2E）一次只跑一個指定的檔案。完整的瀏覽器測試一律放 CI：常有多個 session 同時執行，各自跑一次就會把 CPU 用滿。CI 沒有現成的 job 可用時，照上面的做法加暫時的 job。
 
 # 收尾
 
-使用者說「收尾」且 MR 已合併（不論是否在 orchestrator 模式、是否在 Rex 裡）：不追 `main` pipeline、不再詢問，直接做：
+使用者說「收尾」且 MR 已合併（不論是否在 orchestrator 模式、是否在 Rex 裡）：不追 `main` pipeline、不再詢問，直接做（合併就代表任務結束；`main` pipeline 失敗時使用者會另開 session 處理）：
 
 1. 拿掉 issue 的 `doing`（issue 由 `Closes` 自動關閉；沒關就手動關）。
 2. 關掉跑在該 worktree 的 dev server。
@@ -77,11 +77,15 @@ briefing 寫明任務原文、角色邊界（不越權、不 commit）與相關�
 
 sub agent 越權（改了測試檔、寫測試的順手實作、自行 commit）時，明講越權事實，不因結果是綠的就採信。用 git 還原到越權前的基準重新判定；測試被放寬就作廢實作換人重做。先有實作、後補的測試不可信，要由沒看過實作的人依任務原文重寫。下次派同類工作時把漏掉的約束補進 briefing。
 
-該派工（符合上面的條件，或專案流程規定要派）卻由主 agent 自己動手時，先明講，進行中就停手把剩下的派出去；已完成就把產物當未驗證交付物，派未參與實作的 agent 驗證。未經要求的 commit：沒 push 就 `git reset --soft` 拿掉，已 push 就不改寫歷史並在回報註明。使用者說不用驗證就照辦，回報註明「未經獨立驗證」。
+該派工（符合上面的條件，或專案流程規定要派）卻由主 agent 自己動手時，不用中途停手：把手上的部分做完，在回報裡講明。只有規定寫測試與實作要分開、卻由同一個 context 都做了時，才派未參與實作的 agent 驗證。未經要求的 commit：沒 push 就 `git reset --soft` 拿掉，已 push 就不改寫歷史並在回報註明。使用者說不用驗證就照辦，回報註明「未經獨立驗證」。
 
 ## 顧問
 
-需要第二意見時（非瑣碎的設計決策或宣告完成前）派 `opus`／`medium` sub agent，briefing 自帶任務原文、已查到的事實、打算的做法與要它回答的具體問題。
+非瑣碎的設計決策需要第二意見時，派 `opus`／`medium` sub agent，briefing 自帶任務原文、已查到的事實、打算的做法與要它回答的具體問題。
+
+## 獨立驗收
+
+宣告完成前，改動涉及行為或規則，而且測試、typecheck、CI 或實際操作無法確認是否符合需求時，派 `opus`／`medium` sub agent 驗收。briefing 只給任務原文與 diff 範圍，不給實作理由、自查結果或「應該沒問題」之類的結論；要它列出不符合需求的地方並附證據。純文字、設定或機械性改動不用派。
 
 # 本機 Git 環境
 
