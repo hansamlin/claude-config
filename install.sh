@@ -219,16 +219,17 @@ fi
 
 step "全域安裝 tsrs（tsrs-lsp 的 LSP 執行檔）"
 # plugin 不打包執行檔：plugin.json 的 command 是裸指令 tsrs，從 PATH 找，所以要全域裝。
-# 與 CLAUDE_DIR 無關，任何情況都會執行。版本精確釘死——這是預發行版，刻意不用 ^。
+# 與 CLAUDE_DIR 無關，任何情況都會執行。版本精確釘死，刻意不用 ^，讓每台機器一致。
 # 升級時改這一行，並同步 README 的 tsrs-lsp 段落。
-TSRS_VERSION='0.20.1-ts7.1.0-beta'
+TSRS_VERSION='7.1.0'
 TSRS_NOW=''
 if command -v tsrs >/dev/null 2>&1; then
     TSRS_NOW=$(tsrs --version 2>/dev/null || true)
 fi
-# 用子字串比對，容許 --version 輸出帶前綴（例如 "tsrs 0.18.0-…"）。
+# --version 輸出形如 "Version 7.1.2 (tsrs 7.1.0, microsoft/TypeScript@…)"，前面是 TypeScript 版本。
+# 比對要含 "tsrs " 與結尾逗號，否則 7.1.0 會誤中 7.1.0-rc.5、0.20.1-ts7.1.0-beta 這類版本。
 case "$TSRS_NOW" in
-    *"${TSRS_VERSION}"*)
+    *"tsrs ${TSRS_VERSION},"*)
         log "已是 tsrs@${TSRS_VERSION}，略過" ;;
     *)
         log "npm install -g tsrs@${TSRS_VERSION}"
