@@ -1,5 +1,6 @@
 ---
 name: context-usage
+disable-model-invocation: true
 description: |
   查詢「當前 session 的 context 已經用掉多少 token、佔 context window 的百分之幾」。
   模型看不到自己的 statusline，也無法直接內省 context 用量——一律跑本 skill 的腳本取得。
