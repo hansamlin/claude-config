@@ -29,6 +29,11 @@
       "name": "issue-session-title",
       "source": "./plugins/issue-session-title",
       "description": "session 還沒有名稱時，依 prompt 提到的 issue 編號自動命名成 issue-<編號>"
+    },
+    {
+      "name": "orchestration",
+      "source": "./plugins/orchestration",
+      "description": "在 Rex terminal 把工作派成多個任務 session 並協調（orchestration skill）"
     }
   ]
 }
