@@ -27,6 +27,7 @@ cd ~/project/claude-config
 /plugin install language-reminder@sam-tools
 /plugin install gitlab-wait@sam-tools
 /plugin install issue-session-title@sam-tools
+/plugin install orchestration@sam-tools
 ```
 
 private repo 可以直接當 marketplace source——Claude Code 用 SSH clone，有金鑰就拉得到。
@@ -42,6 +43,7 @@ private repo 可以直接當 marketplace source——Claude Code 用 SSH clone�
 | `language-reminder` | `PostToolUse` hook：每次工具呼叫後注入一句繁中提醒，避免回覆漂成英文 |
 | `gitlab-wait` | `wait-mr-merged`／`wait-pipeline` 指令 + 同名 skill：在背景追蹤 GitLab MR 合併與 pipeline 結果（需 `glab` 已登入） |
 | `issue-session-title` | `UserPromptSubmit` hook：session 還沒有名稱時，prompt 提到 issue 編號就自動命名成 `issue-<編號>`（等同 `/rename`，terminal tab 標題跟著變） |
+| `orchestration` | 同名 skill：在 Rex terminal 把工作派成多個任務 session 並行時的規則（orchestrator 與任務主 agent），需要時才載入 |
 
 ⚠️ `context-usage` 的**百分比**需要 `statusline.sh` 配合（見下一節）——context window 大小只出現在
 Claude Code 餵給 statusline hook 的 payload 裡，transcript 沒記。只裝 plugin 不跑 `install.sh` 的話，

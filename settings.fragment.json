@@ -30,6 +30,7 @@
     "git-commit@synced": false,
     "grilling@synced": false,
     "modern-web-guidance@claude-plugins-official": true,
+    "orchestration@sam-tools": true,
     "tsrs-lsp@sam-tools": true,
     "us-spec-writing@synced": false
   },

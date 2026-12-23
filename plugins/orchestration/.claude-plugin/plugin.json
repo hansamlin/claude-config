@@ -1,0 +1,9 @@
+{
+  "name": "orchestration",
+  "version": "1.0.0",
+  "description": "在 Rex terminal 把工作派成多個任務 session 並協調（orchestrator／任務主 agent 規則）",
+  "author": {
+    "name": "Sam Lin",
+    "email": "sam82520@gmail.com"
+  }
+}
