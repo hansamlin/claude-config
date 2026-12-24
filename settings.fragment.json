@@ -25,7 +25,6 @@
     "cc-plugin-privacy@builtin": true,
     "cc-plugin-you-should-know@builtin": true,
     "code-simplifier@claude-plugins-official": false,
-    "context-usage@sam-tools": true,
     "cowork-plugin-management@synced": false,
     "git-commit@synced": false,
     "grilling@synced": false,
@@ -111,7 +110,6 @@
   "remoteControlAtStartup": false,
   "showClearContextOnPlanAccept": true,
   "skillOverrides": {
-    "context-usage:context-usage": "user-invocable-only",
     "rex": "user-invocable-only"
   },
   "skipAutoPermissionPrompt": true,

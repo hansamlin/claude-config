@@ -2,7 +2,7 @@
 # 把這個 repo 的設定套用到 ~/.claude。
 #
 # 分工：
-#   plugin（tsrs-lsp / context-usage /     內容由 Claude Code 的 marketplace 管，
+#   plugin（tsrs-lsp /                     內容由 Claude Code 的 marketplace 管，
 #           language-reminder 等）         本腳本負責註冊來源＋逐一 install
 #
 #   ⚠️ CLAUDE.md 若指名 plugin skill，指到不存在的名字不會報錯、只會靜默跳過流程。所以本腳本刻意把 CLAUDE.md 排在 plugin
@@ -249,10 +249,8 @@ step "完成"
 cat <<EOF
   驗證：
     bash "$REPO/install.test.sh"
-    bash "$REPO/plugins/context-usage/scripts/context-usage.test.sh"
     bash "$REPO/plugins/language-reminder/scripts/remind.test.sh"
     bash "$REPO/plugins/issue-session-title/scripts/title.test.sh"
-    context-usage   確認「來源」那行是 statusline 快取（不是 transcript）
     在 Claude Code 裡執行 /hooks 確認 UserPromptSubmit、PreToolUse、
       PostToolUse、PostCompact 四條都有出現（2.3.0 起沒有 SubagentStop）
     ps aux | grep -- '--lsp'   確認 LSP 跑的是 tsrs
