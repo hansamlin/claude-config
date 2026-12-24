@@ -19,15 +19,17 @@
 
 # 收尾
 
-使用者說「收尾」且 MR 已合併（不論是否在 orchestrator 模式、是否在 Rex 裡）：不追 `main` pipeline、不再詢問，直接做（合併就代表任務結束；`main` pipeline 失敗時使用者會另開 session 處理）：
+MR 合併了就收尾：不等使用者說「收尾」、不再詢問、不追 `main` pipeline（失敗時使用者會另開 session 處理）。任務 session 的 MR 由 orchestrator 收尾。
 
-1. 拿掉 issue 的 `doing`（issue 由 `Closes` 自動關閉；沒關就手動關）。
+開 MR 後追 pipeline，通過就回報，接著在背景執行 `wait-mr-merged <iid> 60 28800` 等合併（逾時且 MR 仍開著就再執行一次）。合併後直接做：
+
+1. 拿掉 issue 的 `doing`（issue 由 `Closes` 自動關閉；沒關就手動關，還有其他 MR 沒合併的 issue 除外）。
 2. 關掉跑在該 worktree 的 dev server。
 3. 任務在 Rex tab 裡跑時，用 `rex window close` 關掉那個 tab；不在 Rex 裡、或本 session 就在該 worktree 時，改用 `ExitWorktree` 退出。
 4. `git worktree unlock`（`claude -w` 會鎖住 worktree）後 `git worktree remove`，`git branch -D` 刪本機分支。
 5. 主目錄的 `main` 拉到最新。
 
-worktree 有未 commit 的改動或沒進 `main` 的 commit 時，在回報裡列出來。
+做第 3 步前先 `git fetch origin` 檢查：worktree 有未 commit 的改動或沒進 `origin/main` 的 commit 時，保留 tab、worktree 與分支，其他步驟照做，在回報裡列出來。
 
 # Sub agent 派工
 
