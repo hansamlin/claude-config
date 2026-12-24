@@ -23,7 +23,6 @@ cd ~/project/claude-config
 ```
 /plugin marketplace add hansamlin/claude-config
 /plugin install tsrs-lsp@sam-tools
-/plugin install context-usage@sam-tools
 /plugin install language-reminder@sam-tools
 /plugin install gitlab-wait@sam-tools
 /plugin install issue-session-title@sam-tools
@@ -39,25 +38,20 @@ private repo 可以直接當 marketplace source——Claude Code 用 SSH clone�
 | Plugin | 提供 |
 | --- | --- |
 | `tsrs-lsp` | TypeScript 7 LSP server（[tsrs](https://github.com/oxc-project/tsrs)，Rust 版 TypeScript 7） |
-| `context-usage` | `context-usage` 指令 + 同名 skill：查當前 session 的 context 用量與百分比 |
 | `language-reminder` | `PostToolUse` hook：每次工具呼叫後注入一句繁中提醒，避免回覆漂成英文 |
 | `gitlab-wait` | `wait-mr-merged`／`wait-pipeline` 指令 + 同名 skill：在背景追蹤 GitLab MR 合併與 pipeline 結果（需 `glab` 已登入） |
 | `issue-session-title` | `UserPromptSubmit` hook：session 還沒有名稱時，prompt 提到 issue 編號就自動命名成 `issue-<編號>`（等同 `/rename`，terminal tab 標題跟著變） |
 | `orchestration` | 同名 skill：在 Rex terminal 把工作派成多個任務 session 並行時的規則（orchestrator 與任務主 agent），需要時才載入 |
-
-⚠️ `context-usage` 的**百分比**需要 `statusline.sh` 配合（見下一節）——context window 大小只出現在
-Claude Code 餵給 statusline hook 的 payload 裡，transcript 沒記。只裝 plugin 不跑 `install.sh` 的話，
-指令仍可用，但只會給 token 數、沒有百分比。這是本 repo 幾個跨兩條分發管道的功能之一。
 
 ### install.sh 負責的（plugin 管不到）
 
 | 檔案 | 用途 |
 | --- | --- |
 | `AGENTS.md` | user scope 全域指示（sub agent 派工、驗證規則、本機 Git 環境）。裝成 `~/.claude/CLAUDE.md`——Claude Code 全域層級只讀 `CLAUDE.md`，不讀 `~/.claude/AGENTS.md` |
-| `statusline.sh` | 路徑 / 分支 / session id 前 8 碼 / 模型 / context 用量 / 5 小時額度，另把 `context_window` 落檔給 `context-usage` plugin 讀 |
+| `statusline.sh` | 路徑 / 分支 / session id 前 8 碼 / 模型 / context 用量 / 5 小時額度 |
 | `settings.fragment.json` | permissions、env、theme、language 等個人設定 |
 
-`skills/`（`context-usage` 以外）刻意不收，內含公司專案相關內容。
+`skills/` 刻意不收，內含公司專案相關內容。
 
 **這個 repo 只適合維持 private**：`AGENTS.md` 帶有公司脈絡（GitLab / `glab` 工作流程），要轉 public 前必須重新逐檔稽核。
 
@@ -67,9 +61,6 @@ Claude Code 餵給 statusline hook 的 payload 裡，transcript 沒記。只裝 
 | --- | --- |
 | plugin 內容（hook、skill、LSP 設定） | `/plugin marketplace update` |
 | `AGENTS.md` / `statusline.sh` / settings | 重跑 `./install.sh` |
-
-⚠️ `context-usage` 橫跨兩列：skill 與指令走 marketplace，百分比所需的快取走 `statusline.sh`。
-只做其中一邊會得到「能跑但沒有百分比」的半殘狀態，`context-usage` 的輸出會標明是哪一種來源。
 
 反向（本機改動抓回 repo）：
 
