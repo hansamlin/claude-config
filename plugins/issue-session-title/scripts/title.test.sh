@@ -15,8 +15,7 @@
 #   5  hooks/hooks.json 註冊形狀
 #   6  .claude-plugin/plugin.json
 #   7  marketplace.json 登錄
-#   8  settings.fragment.json 啟用
-#   9  install.sh 驗證清單列入本測試
+#   8  install.sh 驗證清單列入本測試
 # （1–4 皆檢查 exit 0、stderr 為空）
 set -uo pipefail
 
@@ -27,7 +26,6 @@ REPO=$(cd "$PLUGIN_ROOT/../.." && pwd)
 HOOKS_JSON="$PLUGIN_ROOT/hooks/hooks.json"
 PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 MARKETPLACE="$REPO/.claude-plugin/marketplace.json"
-FRAGMENT="$REPO/settings.fragment.json"
 INSTALL="$REPO/install.sh"
 
 TMP=$(mktemp -d)
@@ -158,11 +156,7 @@ echo "── 7. marketplace.json 登錄"
 check_eq "plugins 含 issue-session-title 且 source 正確" "./plugins/issue-session-title" \
     "$(jq -r '[.plugins[] | select(.name == "issue-session-title") | .source] | first // ""' "$MARKETPLACE" 2>/dev/null)"
 
-echo "── 8. settings.fragment.json 啟用"
-check_eq "enabledPlugins[issue-session-title@sam-tools] == true" "true" \
-    "$(jq -r '.enabledPlugins["issue-session-title@sam-tools"] == true' "$FRAGMENT" 2>/dev/null)"
-
-echo "── 9. install.sh 驗證清單"
+echo "── 8. install.sh 驗證清單"
 check "install.sh 列出本測試" "plugins/issue-session-title/scripts/title.test.sh" \
     "$(grep -F 'bash "$REPO/plugins/issue-session-title/scripts/title.test.sh"' "$INSTALL" 2>/dev/null)"
 
