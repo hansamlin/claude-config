@@ -74,14 +74,17 @@ else
 fi
 
 # Render a usage bar (10 blocks) + colored percentage for a given used_percentage
+# Optional $2 (resets_at, epoch seconds) and $3 (window length in seconds) insert a
+# vertical line showing how much of the window has elapsed, like /usage does
 render_bar() {
     pct="$1"
+    resets_at="$2"
+    window="$3"
     # Calculate filled blocks (0-10), rounding to nearest integer
     FILLED=$(printf "%.0f" "$(echo "$pct / 10" | bc -l)")
     # Clamp to 0-10
     [ "$FILLED" -lt 0 ] && FILLED=0
     [ "$FILLED" -gt 10 ] && FILLED=10
-    EMPTY=$((10 - FILLED))
 
     # Choose color based on percentage
     PCT_INT=$(printf "%.0f" "$pct")
@@ -92,24 +95,44 @@ render_bar() {
     else
         BAR_COLOR=$'\e[38;2;34;168;89m'
     fi
-    DIM_COLOR=$'\e[38;2;80;80;80m'
+    EMPTY_BG=$'\e[48;2;200;200;200m'
+    MARK_COLOR=$'\e[38;2;0;0;0m'
     RESET=$'\e[0m'
 
-    # Build filled and empty bar strings
-    FILLED_STR=""
+    # Marker position (0-10): number of blocks to the left of the line, -1 = no line
+    MARK=-1
+    if [ -n "$resets_at" ]; then
+        MARK=$(awk -v r="$resets_at" -v w="$window" -v now="$(date +%s)" 'BEGIN {
+            e = (w - (r - now)) / w
+            if (e < 0) e = 0
+            if (e > 1) e = 1
+            printf "%d", e * 10 + 0.5
+        }')
+    fi
+
+    # Build the bar; the line occupies its own cell, so give it the background of the
+    # part it sits in. Empty blocks are spaces with an explicit background (not ░, whose
+    # shade depends on the terminal) so that the two match exactly
+    BAR_STR=""
     i=0
-    while [ "$i" -lt "$FILLED" ]; do
-        FILLED_STR="${FILLED_STR}█"
-        i=$((i + 1))
-    done
-    EMPTY_STR=""
-    i=0
-    while [ "$i" -lt "$EMPTY" ]; do
-        EMPTY_STR="${EMPTY_STR}░"
+    while [ "$i" -le 10 ]; do
+        if [ "$i" -eq "$MARK" ]; then
+            if [ "$i" -lt "$FILLED" ] || [ "$FILLED" -eq 10 ]; then
+                MARK_BG="${BAR_COLOR/38;2/48;2}"
+            else
+                MARK_BG="$EMPTY_BG"
+            fi
+            BAR_STR="${BAR_STR}${MARK_BG}${MARK_COLOR}┃${RESET}"
+        fi
+        if [ "$i" -lt "$FILLED" ]; then
+            BAR_STR="${BAR_STR}${BAR_COLOR}█"
+        elif [ "$i" -lt 10 ]; then
+            BAR_STR="${BAR_STR}${EMPTY_BG} ${RESET}"
+        fi
         i=$((i + 1))
     done
 
-    printf "%s%s%s%s %s%s%%%s" "$BAR_COLOR" "$FILLED_STR" "$DIM_COLOR" "$EMPTY_STR" "$BAR_COLOR" "$PCT_INT" "$RESET"
+    printf "%s %s%s%%%s" "$BAR_STR" "$BAR_COLOR" "$PCT_INT" "$RESET"
 }
 
 # Build third line: model + 5-hour rate limit as bar + reset time + 7-day bar
@@ -117,11 +140,11 @@ THIRD_LINE="${MODEL_SEG}${CONTEXT_SEG}"
 
 FIVE_HOUR_PCT=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
 if [ -n "$FIVE_HOUR_PCT" ]; then
-    FIVE_HOUR_BAR=$(render_bar "$FIVE_HOUR_PCT")
+    RESETS_AT=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
+    FIVE_HOUR_BAR=$(render_bar "$FIVE_HOUR_PCT" "$RESETS_AT" 18000)
 
     # Calculate reset time
     RESET_STR=""
-    RESETS_AT=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
     if [ -n "$RESETS_AT" ]; then
         NOW=$(date +%s)
         DIFF=$(( RESETS_AT - NOW ))
@@ -141,7 +164,8 @@ fi
 
 SEVEN_DAY_PCT=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 if [ -n "$SEVEN_DAY_PCT" ]; then
-    SEVEN_DAY_BAR=$(render_bar "$SEVEN_DAY_PCT")
+    SEVEN_DAY_RESETS_AT=$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')
+    SEVEN_DAY_BAR=$(render_bar "$SEVEN_DAY_PCT" "$SEVEN_DAY_RESETS_AT" 604800)
     THIRD_LINE="${THIRD_LINE} | 7d: ${SEVEN_DAY_BAR}"
 fi
 
