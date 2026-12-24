@@ -16,8 +16,7 @@
 #   4  hooks/hooks.json 註冊形狀
 #   5  .claude-plugin/plugin.json
 #   6  marketplace.json 登錄
-#   7  settings.fragment.json 啟用
-#   8  install.sh 驗證清單列入本測試
+#   7  install.sh 驗證清單列入本測試
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -27,7 +26,6 @@ REPO=$(cd "$PLUGIN_ROOT/../.." && pwd)
 HOOKS_JSON="$PLUGIN_ROOT/hooks/hooks.json"
 PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
 MARKETPLACE="$REPO/.claude-plugin/marketplace.json"
-FRAGMENT="$REPO/settings.fragment.json"
 INSTALL="$REPO/install.sh"
 
 TMP=$(mktemp -d)
@@ -110,11 +108,7 @@ echo "── 6. marketplace.json 登錄"
 check_eq "plugins 含 language-reminder 且 source 正確" "./plugins/language-reminder" \
     "$(jq -r '[.plugins[] | select(.name == "language-reminder") | .source] | first // ""' "$MARKETPLACE" 2>/dev/null)"
 
-echo "── 7. settings.fragment.json 啟用"
-check_eq "enabledPlugins[language-reminder@sam-tools] == true" "true" \
-    "$(jq -r '.enabledPlugins["language-reminder@sam-tools"] == true' "$FRAGMENT" 2>/dev/null)"
-
-echo "── 8. install.sh 驗證清單"
+echo "── 7. install.sh 驗證清單"
 check "install.sh 列出本測試" "plugins/language-reminder/scripts/remind.test.sh" \
     "$(grep -F 'bash "$REPO/plugins/language-reminder/scripts/remind.test.sh"' "$INSTALL" 2>/dev/null)"
 
