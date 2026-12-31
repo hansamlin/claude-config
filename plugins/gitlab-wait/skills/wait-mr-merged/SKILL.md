@@ -1,6 +1,6 @@
 ---
 name: wait-mr-merged
-description: 追蹤 GitLab MR 的合併狀態：使用者設了自動合併（pipeline 成功後自動合併），或要等 MR 合併後才能做 worktree 收尾時，在背景執行 wait-mr-merged <iid>，等到合併或關閉再繼續。使用者說「我設定自動合併了」「追蹤 MR」「追蹤合併狀態」「盯著 MR」「等 MR 合併」「MR 合併了沒」「合併了再收尾」「merge when pipeline succeeds」時使用。
+description: 在背景等 GitLab MR 合併或關閉再繼續。MR 設了自動合併、要等合併後才能收尾，或使用者問 MR 合併了沒時使用。只等 CI 結果用 wait-pipeline。
 ---
 
 # 等 MR 合併（追蹤合併狀態）
@@ -30,11 +30,11 @@ wait-mr-merged [--no-retry] <iid> [intervalSeconds] [maxSeconds]
 
 | 結束碼 | 意思 | 下一步 |
 |---|---|---|
-| 0 | 已合併，輸出 `merged: iid=… merge_commit=<sha>` | 若專案 AGENTS.md 有「使用者合併後」流程就照做，常見是：確認 `main` 的 pipeline（`gitlab-wait:wait-pipeline` skill，`sha` 帶輸出的 `merge_commit`）、worktree 收尾（先 `git fetch origin` 再 `git merge-base --is-ancestor HEAD origin/main`）、主目錄 `main` 拉最新版 |
+| 0 | 已合併，輸出 `merged: iid=… merge_commit=<sha>` | 照使用者或專案指示的收尾流程做；沒有寫時：worktree 收尾（先 `git fetch origin` 再 `git merge-base --is-ancestor HEAD origin/main`）、主目錄 `main` 拉最新版。指示要求確認 `main` 的 pipeline 時才用 `gitlab-wait:wait-pipeline`（`sha` 帶輸出的 `merge_commit`） |
 | 1 | MR 被關閉但沒合併 | 回報使用者，不收尾、不移除 worktree |
 | 2 | 參數錯誤，或啟動時從 git remote 解析不到 GitLab 專案（會印出 glab 的回應） | 補上 `iid`（數字）；解析不到專案就確認在 repo 裡執行、`glab` 登入與網路正常 |
 | 3 | 逾時，MR 仍是 `opened` | 不要無限重跑。先查 `glab api "projects/:fullpath/merge_requests/<iid>"` 的 `detailed_merge_status` 與 pipeline 狀態：只是還在跑就再執行一次；pipeline 失敗、有衝突或需要審核就回報使用者 |
 | 4 | head pipeline 失敗且不可自動 retry（真的失敗，或 retry 滿 2 次），輸出 `pipeline failed: iid=… pipeline=… url=…`，有 retry 過會多印 `retried:` | 自動合併不會發生：回報使用者並附網址，不收尾、不自行重跑 |
-| 5 | MR 有衝突，輸出 `conflict: iid=… url=…` | 自動合併不會發生：`git fetch origin` 後把目標分支 rebase（或 merge）進來、解衝突、跑過相關測試再 push，然後重新執行 `wait-mr-merged`。衝突內容需要判斷取捨時先問使用者。不收尾 |
+| 5 | MR 有衝突，輸出 `conflict: iid=… url=…` | 自動合併不會發生：`git fetch origin` 後把目標分支 merge 進來解衝突（專案規定用 rebase 時才 rebase，之後要 force push）、跑過相關測試再 push，然後重新執行 `wait-mr-merged`。衝突內容需要判斷取捨時先問使用者。不收尾 |
 
 結束碼 0 才代表「已合併」，不要只因為腳本結束就當作已合併。
