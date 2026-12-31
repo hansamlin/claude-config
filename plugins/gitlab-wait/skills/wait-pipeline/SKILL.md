@@ -1,6 +1,6 @@
 ---
 name: wait-pipeline
-description: 追蹤 GitLab pipeline 跑完（追蹤 main pipeline、追蹤 MR pipeline、追蹤指定的 pipeline）：合併後確認 main 的 pipeline 成功，或要等 MR 的 pipeline 跑完、等指定 pipeline 的結果時，在背景執行 wait-pipeline，等到成功或失敗再繼續。使用者說「追蹤 main pipeline」「追蹤 MR pipeline」「追蹤 pipeline」「盯著 pipeline」「等 pipeline 跑完」「main pipeline 好了沒」「確認 main 的 pipeline」「CI 跑完了嗎」時使用。
+description: 在背景等 GitLab pipeline 跑完再繼續，對象是 MR、某個 commit（例如 main 的合併 commit）或指定的 pipeline。要知道 CI 結果才能做下一步，或使用者問 pipeline／CI 跑完沒時使用。等 MR 合併用 wait-mr-merged。
 ---
 
 # 等 pipeline 跑完（追蹤 main／MR 的 pipeline）
@@ -43,10 +43,10 @@ wait-pipeline [--no-retry] <sha|mr|id> <值> [intervalSeconds] [maxSeconds]
 
 | 結束碼 | 意思 | 下一步 |
 |---|---|---|
-| 0 | `success: pipeline=… url=…` | 可以往下做。合併後確認 `main` 時，pipeline 成功才算收尾的第一步完成 |
+| 0 | `success: pipeline=… url=…` | 可以往下做 |
 | 1 | `failed`（不可自動 retry，或 retry 滿 2 次仍失敗）、`canceled`、`skipped` 或 `manual`（要有人手動觸發 job），輸出狀態與網址 | 回報使用者並附網址與失敗 job（有 `retried:` 就一併說明 retry 過哪些），不要當作成功；不要自行重跑 pipeline |
 | 2 | 參數錯誤、`sha` 解析不到 commit，或啟動時從 git remote 解析不到 GitLab 專案（會印出 glab 的回應） | 補參數；解析不到 commit 就先 `git fetch origin`；解析不到專案就確認在 repo 裡執行、`glab` 登入與網路正常 |
 | 3 | 逾時，輸出 `pipeline=<編號>` 或 `not found` 與目前狀態 | 有編號且是 `running`／`pending` 就再執行一次（可改用 `id <編號>`）；`not found` 持續出現，先確認 commit 對不對、該 ref 有沒有觸發 pipeline，再回報使用者 |
-| 5 | MR 有衝突，輸出 `conflict: iid=… pipeline=… url=…` | pipeline 結果已不重要：`git fetch origin` 後把目標分支 rebase（或 merge）進來、解衝突、跑過相關測試再 push，然後對新 pipeline 重新執行 `wait-pipeline mr <iid>`。衝突內容需要判斷取捨時先問使用者 |
+| 5 | MR 有衝突，輸出 `conflict: iid=… pipeline=… url=…` | pipeline 結果已不重要：`git fetch origin` 後把目標分支 merge 進來解衝突（專案規定用 rebase 時才 rebase，之後要 force push）、跑過相關測試再 push，然後對新 pipeline 重新執行 `wait-pipeline mr <iid>`。衝突內容需要判斷取捨時先問使用者 |
 
 結束碼 0 才代表 pipeline 成功，不要只因為腳本結束就當作成功。
